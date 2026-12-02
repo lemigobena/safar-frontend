@@ -27,10 +27,18 @@ import type {
 } from '../types/safar';
 
 interface SafarContextValue {
+  isAuthenticated: boolean;
+  currentUserName: string;
+  loginAsRole: (r: UserRole, name?: string) => void;
+  logout: () => void;
   role: UserRole;
   setRole: (r: UserRole) => void;
   language: Language;
   setLanguage: (l: Language) => void;
+  isOffline: boolean;
+  setIsOffline: (v: boolean) => void;
+  lastBackupAt: string;
+  triggerBackup: () => void;
   stations: Station[];
   routes: Route[];
   operators: StationOperatorAccount[];
@@ -84,6 +92,7 @@ interface SafarContextValue {
     direction: 'Outbound' | 'Return';
   }) => void;
   approveOrRejectDeparture: (tripId: string, decision: 'Approved' | 'Rejected', reason?: string) => { ok: boolean; msg: string };
+  recordCorrection: (tripId: string, note: string) => void;
   reportDelayOrCancel: (tripId: string, action: 'Delayed' | 'Cancelled', note: string) => void;
   addRoute: (data: Omit<Route, 'id'>) => void;
   addStation: (data: Omit<Station, 'id' | 'status'>) => void;
@@ -94,9 +103,22 @@ const SafarContext = createContext<SafarContextValue | null>(null);
 
 const nowStr = () => new Date().toISOString().slice(0, 16).replace('T', ' ');
 
+const DEFAULT_NAMES: Record<UserRole, string> = {
+  STATION_OPERATOR: 'Mekdes Hailu (Operator)',
+  STATION_ADMIN: 'Samuel Bekele (Station Admin)',
+  PASSENGER: 'Abebe Kebede',
+  DRIVER: 'Dawit Tadesse',
+  MINISTRY_OFFICER: 'Dr. Selamawit Kebede (MoTL)',
+  SYSTEM_ADMIN: 'System Administrator',
+};
+
 export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [role, setRole] = useState<UserRole>('STATION_OPERATOR');
+  const [currentUserName, setCurrentUserName] = useState(DEFAULT_NAMES.STATION_OPERATOR);
   const [language, setLanguage] = useState<Language>('EN');
+  const [isOffline, setIsOffline] = useState(false);
+  const [lastBackupAt, setLastBackupAt] = useState('2026-12-02 03:00');
   const [stations, setStations] = useState<Station[]>(SEED_STATIONS);
   const [routes, setRoutes] = useState<Route[]>(SEED_ROUTES);
   const [operators, setOperators] = useState<StationOperatorAccount[]>(SEED_OPERATORS);
@@ -107,6 +129,48 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [tripRequests, setTripRequests] = useState<TripRequest[]>(SEED_TRIP_REQUESTS);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(SEED_AUDIT_LOGS);
   const [notifications, setNotifications] = useState<NotificationItem[]>(SEED_NOTIFICATIONS);
+
+  const loginAsRole = (r: UserRole, name?: string) => {
+    setRole(r);
+    setCurrentUserName(name || DEFAULT_NAMES[r]);
+    setIsAuthenticated(true);
+  };
+
+  const logout = () => {
+    setIsAuthenticated(false);
+  };
+
+  const triggerBackup = () => {
+    const ts = nowStr();
+    setLastBackupAt(ts);
+    appendAudit({
+      entityType: 'Operator',
+      entityId: 'DB-BACKUP',
+      action: 'Manual PostgreSQL Snapshot Completed',
+      oldValue: lastBackupAt,
+      newValue: ts,
+      actorName: currentUserName,
+      actorRole: 'SYSTEM_ADMIN',
+      channel: 'System',
+    });
+  };
+
+  const recordCorrection = (tripId: string, note: string) => {
+    if (!note.trim()) return;
+    setTrips((prev) =>
+      prev.map((t) => (t.id === tripId ? { ...t, isFlagged: false, flagReason: `Resolved: ${note}` } : t))
+    );
+    appendAudit({
+      entityType: 'Trip',
+      entityId: tripId,
+      action: 'Post-Departure Correction Recorded',
+      oldValue: 'Flagged / Unresolved',
+      newValue: note,
+      actorName: currentUserName,
+      actorRole: role,
+      channel: 'Web',
+    });
+  };
 
   const appendAudit = (entry: Omit<AuditLog, 'id' | 'timestamp'>) => {
     setAuditLogs((prev) => [
@@ -465,10 +529,21 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <SafarContext.Provider
       value={{
+        isAuthenticated,
+        currentUserName,
+        loginAsRole,
+        logout,
         role,
-        setRole,
+        setRole: (r) => {
+          setRole(r);
+          setCurrentUserName(DEFAULT_NAMES[r]);
+        },
         language,
         setLanguage,
+        isOffline,
+        setIsOffline,
+        lastBackupAt,
+        triggerBackup,
         stations,
         routes,
         operators,
@@ -488,6 +563,7 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cancelReservation,
         submitTripRequest,
         approveOrRejectDeparture,
+        recordCorrection,
         reportDelayOrCancel,
         addRoute,
         addStation,

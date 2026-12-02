@@ -13,6 +13,8 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
     tripRequests,
     auditLogs,
     operators,
+    lastBackupAt,
+    triggerBackup,
     registerOperator,
     toggleOperatorStatus,
     addRoute,
@@ -26,7 +28,7 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
     email: '',
     phone: '',
     stationId: stations[0]?.id ?? 'ST-01',
-    role: 'STATION_OPERATOR' as 'STATION_OPERATOR' | 'MINISTRY_OFFICER',
+    role: 'STATION_OPERATOR' as 'STATION_OPERATOR' | 'STATION_ADMIN' | 'MINISTRY_OFFICER',
   });
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [newRoute, setNewRoute] = useState({
@@ -90,8 +92,9 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
               </div>
               <div className="field">
                 <label>Role</label>
-                <select value={opForm.role} onChange={(e) => setOpForm({ ...opForm, role: e.target.value as 'STATION_OPERATOR' | 'MINISTRY_OFFICER' })}>
+                <select value={opForm.role} onChange={(e) => setOpForm({ ...opForm, role: e.target.value as 'STATION_OPERATOR' | 'STATION_ADMIN' | 'MINISTRY_OFFICER' })}>
                   <option value="STATION_OPERATOR">Station Operator</option>
+                  <option value="STATION_ADMIN">Station Administrator</option>
                   <option value="MINISTRY_OFFICER">Ministry Officer</option>
                 </select>
               </div>
@@ -103,7 +106,19 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
         </div>
 
         <div className="card">
-          <h3 className="card-title">Registered Operators &amp; Officers ({operators.length})</h3>
+          <h3 className="card-title">
+            <span>System Health &amp; PostgreSQL Backups</span>
+            <button className="btn btn-primary btn-sm" onClick={triggerBackup}>Run Manual Backup Now</button>
+          </h3>
+          <div className="kpi-grid" style={{ marginBottom: 0 }}>
+            <div className="kpi-card"><div className="kpi-label">API &amp; DB Uptime</div><div className="kpi-value">99.5%</div></div>
+            <div className="kpi-card blue"><div className="kpi-label">Last DB Snapshot</div><div className="kpi-value" style={{ fontSize: 15 }}>{lastBackupAt}</div></div>
+            <div className="kpi-card amber"><div className="kpi-label">Gateway Simulators</div><div className="kpi-value" style={{ fontSize: 15 }}>Payment &amp; USSD OK</div></div>
+          </div>
+        </div>
+
+        <div className="card">
+          <h3 className="card-title">Registered Operators, Admins &amp; Officers ({operators.length})</h3>
           <div className="table-wrap">
             <table className="erp-table">
               <thead><tr><th>ID</th><th>Name</th><th>Email / Phone</th><th>Role</th><th>Station</th><th>Status</th><th>Action</th></tr></thead>
@@ -251,7 +266,10 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
           <h2>{t.nav.reports}</h2>
           <p>Operational, compliance, and financial reports generated directly from Digital Departure Records.</p>
         </div>
-        <button className="btn btn-primary" onClick={exportCsv}><Download size={15} /> Export CSV</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-outline" onClick={() => window.print()}>Print / Save PDF</button>
+          <button className="btn btn-primary" onClick={exportCsv}><Download size={15} /> Export CSV</button>
+        </div>
       </div>
 
       <div className="card">
@@ -297,6 +315,40 @@ export const MinistryAndAdminPages: React.FC<{ activeTab: string }> = ({ activeT
                     <td>{rt.originName} → {rt.destName}</td>
                     <td>{trips.filter((tr) => tr.routeId === rt.id).length}</td>
                     <td>{tripRequests.filter((rq) => rq.routeId === rt.id).reduce((s, r) => s + r.seatCount, 0)} seats</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : reportType === 'PAYMENTS' ? (
+            <table className="erp-table">
+              <thead><tr><th>Booking</th><th>Trip</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody>
+                {reservations.map((r) => (
+                  <tr key={r.id}>
+                    <td><b>{r.bookingCode}</b></td><td>{r.tripId}</td><td>{r.paymentMethod}</td><td>{r.amount} ETB</td>
+                    <td><span className={`pill ${r.paymentStatus === 'Paid' ? 'pill-green' : 'pill-amber'}`}>{r.paymentStatus}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : reportType === 'CORRECTIONS' ? (
+            <table className="erp-table">
+              <thead><tr><th>Log ID</th><th>Entity</th><th>Action</th><th>Details</th><th>Actor</th><th>Time</th></tr></thead>
+              <tbody>
+                {auditLogs.filter((l) => l.action.toLowerCase().includes('correction') || l.action.toLowerCase().includes('flagged')).map((l) => (
+                  <tr key={l.id}>
+                    <td><code>{l.id}</code></td><td>{l.entityId}</td><td>{l.action}</td><td>{l.newValue}</td><td>{l.actorName}</td><td>{l.timestamp}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : reportType === 'TIMING' ? (
+            <table className="erp-table">
+              <thead><tr><th>Station</th><th>Paper Baseline (Weeks 2–4)</th><th>Safar Digital Avg.</th><th>Time Saved</th></tr></thead>
+              <tbody>
+                {stations.map((s) => (
+                  <tr key={s.id}>
+                    <td>{s.name}</td><td>14.0 min / departure</td><td><b>2.1 min / departure</b></td><td><span className="pill pill-green">-85%</span></td>
                   </tr>
                 ))}
               </tbody>

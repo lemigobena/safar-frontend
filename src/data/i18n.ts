@@ -42,6 +42,7 @@ export const TRANSLATIONS: Record<
     roleLabel: 'Active Role',
     roles: {
       STATION_OPERATOR: 'Station Operator',
+      STATION_ADMIN: 'Station Administrator',
       PASSENGER: 'Passenger',
       DRIVER: 'Driver (Independent)',
       MINISTRY_OFFICER: 'Ministry Officer (MoTL)',
@@ -81,6 +82,7 @@ export const TRANSLATIONS: Record<
     roleLabel: 'ሚና',
     roles: {
       STATION_OPERATOR: 'የጣቢያ ኦፕሬተር',
+      STATION_ADMIN: 'የጣቢያ አስተዳዳሪ',
       PASSENGER: 'ተሳፋሪ',
       DRIVER: 'አሽከርካሪ (ነፃ)',
       MINISTRY_OFFICER: 'የትራንስፖርት ሚኒስቴር ባለሙያ',
@@ -120,6 +122,7 @@ export const TRANSLATIONS: Record<
     roleLabel: 'Gahee',
     roles: {
       STATION_OPERATOR: 'Ogeessa Buufataa',
+      STATION_ADMIN: 'Bulchaa Buufataa',
       PASSENGER: 'Imalaa',
       DRIVER: 'Konkolaachisaa (Walaba)',
       MINISTRY_OFFICER: 'Ogeessa Ministeeraa',

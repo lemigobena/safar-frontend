@@ -97,12 +97,21 @@ export const DriverPages: React.FC<{ activeTab: string }> = ({ activeTab }) => {
 
   if (activeTab === 'myTrips') {
     const myTrips = trips.filter((tr) => tr.driverId === selectedDriverId);
+    const totalEarnings = myTrips.reduce((sum, tr) => {
+      const rt = routes.find((r) => r.id === tr.routeId);
+      const count = reservations.filter((r) => r.tripId === tr.id && r.status === 'Confirmed').length;
+      return sum + count * (rt?.officialFare ?? 0);
+    }, 0);
+
     return (
       <div>
         <div className="page-header">
           <div>
             <h2>{t.nav.myTrips}</h2>
-            <p>View booked passenger manifest and report delays or cancellations.</p>
+            <p>View booked passenger manifest, trip history, recorded earnings, and report delays/cancellations.</p>
+          </div>
+          <div className="pill pill-green" style={{ fontSize: 13, padding: '6px 12px' }}>
+            Recorded Earnings: <b>{totalEarnings} ETB</b>
           </div>
         </div>
         <div className="card">

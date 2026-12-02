@@ -1,5 +1,6 @@
 export type UserRole =
   | 'STATION_OPERATOR'
+  | 'STATION_ADMIN'
   | 'PASSENGER'
   | 'DRIVER'
   | 'MINISTRY_OFFICER'
@@ -113,7 +114,7 @@ export interface StationOperatorAccount {
   email: string;
   phone: string;
   stationId: string;
-  role: 'STATION_OPERATOR' | 'MINISTRY_OFFICER';
+  role: 'STATION_OPERATOR' | 'STATION_ADMIN' | 'MINISTRY_OFFICER';
   status: 'Active' | 'Inactive';
   registeredBy: string;
   createdAt: string;

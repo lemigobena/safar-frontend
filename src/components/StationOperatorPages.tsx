@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, CreditCard, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CreditCard, Printer, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { useSafar } from '../context/SafarContext';
 import { TRANSLATIONS } from '../data/i18n';
 
@@ -18,12 +18,15 @@ export const StationOperatorPages: React.FC<{ activeTab: string; onNavigate: (t:
     registerDriverAndVehicle,
     bookWalkInSeat,
     approveOrRejectDeparture,
+    recordCorrection,
     cancelReservation,
   } = useSafar();
   const t = TRANSLATIONS[language];
 
   const [selectedTripId, setSelectedTripId] = useState<string>(trips[0]?.id ?? '');
   const [rejectReason, setRejectReason] = useState('');
+  const [correctionNote, setCorrectionNote] = useState('');
+  const [slipTripId, setSlipTripId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Driver Registration Form State (with National ID)
@@ -368,13 +371,34 @@ export const StationOperatorPages: React.FC<{ activeTab: string; onNavigate: (t:
               <p><b>License:</b> {focusDriver?.licenseNo} (Exp: {focusDriver?.licenseExpiry}) · <b>Vehicle:</b> {focusVehicle?.plateNo} ({focusVehicle?.seatCapacity} seats)</p>
               <p><b>Booked Passengers ({focusManifest.length}):</b> {focusManifest.map((m) => `Seat ${m.seatNo}: ${m.passengerName} (${m.channel})`).join(', ') || 'None yet'}</p>
               {focusTrip.approvalCode && (
-                <div className="alert alert-success">
-                  <ShieldCheck size={16} /> Approved by {focusTrip.approvedBy} · Code: <b>{focusTrip.approvalCode}</b>
+                <div className="alert alert-success" style={{ justifyContent: 'space-between' }}>
+                  <span><ShieldCheck size={16} /> Approved by {focusTrip.approvedBy} · Code: <b>{focusTrip.approvalCode}</b></span>
+                  <button className="btn btn-outline btn-sm" onClick={() => setSlipTripId(focusTrip.id)}>
+                    <Printer size={13} /> Print Approval Slip
+                  </button>
                 </div>
               )}
               {focusTrip.isFlagged && (
-                <div className="alert alert-error">
-                  <AlertTriangle size={16} /> {focusTrip.flagReason}
+                <div className="alert alert-error" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                  <div><AlertTriangle size={16} /> {focusTrip.flagReason}</div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      style={{ flex: 1, padding: '5px 8px', borderRadius: 5, border: '1px solid #fca5a5' }}
+                      placeholder="Record post-departure correction note..."
+                      value={correctionNote}
+                      onChange={(e) => setCorrectionNote(e.target.value)}
+                    />
+                    <button
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        recordCorrection(focusTrip.id, correctionNote);
+                        setCorrectionNote('');
+                        setFeedback({ ok: true, msg: `Correction recorded for ${focusTrip.id} in immutable Audit_Logs.` });
+                      }}
+                    >
+                      Save Correction
+                    </button>
+                  </div>
                 </div>
               )}
               <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -400,6 +424,30 @@ export const StationOperatorPages: React.FC<{ activeTab: string; onNavigate: (t:
             </div>
           )}
         </div>
+
+        {slipTripId && (() => {
+          const st = trips.find((x) => x.id === slipTripId);
+          const sr = st ? getRoute(st.routeId) : undefined;
+          const sd = st ? getDriver(st.driverId) : undefined;
+          const sv = st ? getVehicle(st.vehicleId) : undefined;
+          if (!st) return null;
+          return (
+            <div className="modal-backdrop" onClick={() => setSlipTripId(null)}>
+              <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+                <h3 style={{ marginTop: 0 }}>SAFAR Digital Departure Approval Slip</h3>
+                <p><b>Approval Code:</b> <code style={{ fontSize: 14 }}>{st.approvalCode}</code></p>
+                <p><b>Trip:</b> {st.id} · {sr?.originName} → {sr?.destName} ({st.plannedDeparture})</p>
+                <p><b>Driver:</b> {sd?.name} (NID: <code>{sd?.nationalId}</code>)</p>
+                <p><b>Vehicle:</b> {sv?.plateNo} ({sv?.vehicleType})</p>
+                <p><b>Approved By:</b> {st.approvedBy} at {st.approvedAt}</p>
+                <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+                  <button className="btn btn-outline" onClick={() => setSlipTripId(null)}>Close</button>
+                  <button className="btn btn-primary" onClick={() => window.print()}><Printer size={14} /> Print</button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
   }

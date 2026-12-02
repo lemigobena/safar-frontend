@@ -20,13 +20,30 @@ export type TripStatus =
 
 export type BookingChannel = 'Web' | 'Mobile' | 'USSD' | 'Walk-in';
 
-export type PaymentStatus = 'Paid' | 'Pending' | 'Refund Pending' | 'Refunded';
+export type PaymentMethod = 'Telebirr' | 'CBE Birr' | 'M-Pesa' | 'Operator Cash (Walk-in)';
+
+export type PaymentStatus = 'Paid' | 'Pending' | 'Refund Pending' | 'Refunded' | 'Failed';
+
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  stationId?: string;
+  driverId?: string;
+  status: 'Active' | 'Inactive';
+  registeredBy: string;
+  createdAt: string;
+  preferredLang: Language;
+}
 
 export interface Station {
   id: string;
   name: string;
   city: string;
   region: string;
+  code: string;
   status: 'Active' | 'Inactive';
 }
 
@@ -50,6 +67,7 @@ export interface Driver {
   licenseExpiry: string;
   association: string;
   registeredByOperatorId: string;
+  registeredAt: string;
   status: 'Active' | 'Suspended';
 }
 
@@ -72,11 +90,14 @@ export interface Reservation {
   boardingPoint: string;
   channel: BookingChannel;
   bookingCode: string;
-  paymentMethod: 'Mobile Money' | 'Operator Cash (Walk-in)';
+  paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  providerRef?: string;
+  refundReason?: string;
   amount: number;
   createdAt: string;
-  status: 'Confirmed' | 'Cancelled';
+  lockedUntil?: string;
+  status: 'Held' | 'Confirmed' | 'Cancelled';
 }
 
 export interface Trip {
@@ -85,14 +106,23 @@ export interface Trip {
   stationId: string;
   driverId: string;
   vehicleId: string;
+  travelDate: string;
   plannedDeparture: string;
+  boardingStartedAt?: string;
   actualDeparture?: string;
+  arrivedAt?: string;
   delayNote?: string;
   status: TripStatus;
   isFlagged: boolean;
   flagReason?: string;
+  flaggedBy?: string;
+  flaggedAt?: string;
+  correctionNote?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
   approvalCode?: string;
   approvedBy?: string;
+  approvedByRole?: UserRole;
   approvedAt?: string;
   rejectionReason?: string;
 }
@@ -102,27 +132,17 @@ export interface TripRequest {
   routeId: string;
   passengerName: string;
   passengerPhone: string;
+  travelDate: string;
   preferredWindow: string;
   seatCount: number;
   direction: 'Outbound' | 'Return';
-  createdAt: string;
-}
-
-export interface StationOperatorAccount {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  stationId: string;
-  role: 'STATION_OPERATOR' | 'STATION_ADMIN' | 'MINISTRY_OFFICER';
-  status: 'Active' | 'Inactive';
-  registeredBy: string;
+  status: 'Open' | 'Addressed';
   createdAt: string;
 }
 
 export interface AuditLog {
   id: string;
-  entityType: 'Trip' | 'Driver' | 'Reservation' | 'Payment' | 'Route' | 'Operator';
+  entityType: 'Trip' | 'Driver' | 'Reservation' | 'Payment' | 'Route' | 'Station' | 'Account' | 'System';
   entityId: string;
   action: string;
   oldValue: string;
@@ -135,7 +155,7 @@ export interface AuditLog {
 
 export interface NotificationItem {
   id: string;
-  recipientRole: UserRole;
+  recipientRole: UserRole | 'ALL';
   title: string;
   message: string;
   channel: 'SMS' | 'App' | 'Web';
@@ -143,3 +163,12 @@ export interface NotificationItem {
   timestamp: string;
   read: boolean;
 }
+
+export type ReportType =
+  | 'STATION'
+  | 'ROUTE'
+  | 'UNAPPROVED'
+  | 'DEMAND'
+  | 'TIMING'
+  | 'PAYMENTS'
+  | 'CORRECTIONS';

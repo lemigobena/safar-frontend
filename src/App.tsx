@@ -47,7 +47,6 @@ const ErpShell: React.FC = () => {
     currentUserName,
     logout,
     role,
-    setRole,
     language,
     setLanguage,
     isOffline,
@@ -179,18 +178,7 @@ const ErpShell: React.FC = () => {
           <div className="topbar-right">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>{t.roleLabel}:</span>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as UserRole)}
-                style={{ padding: '5px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 12.5, fontWeight: 600 }}
-              >
-                <option value="STATION_OPERATOR">{t.roles.STATION_OPERATOR}</option>
-                <option value="STATION_ADMIN">{t.roles.STATION_ADMIN}</option>
-                <option value="PASSENGER">{t.roles.PASSENGER}</option>
-                <option value="DRIVER">{t.roles.DRIVER}</option>
-                <option value="MINISTRY_OFFICER">{t.roles.MINISTRY_OFFICER}</option>
-                <option value="SYSTEM_ADMIN">{t.roles.SYSTEM_ADMIN}</option>
-              </select>
+              <span className="pill pill-blue" style={{ fontSize: 12 }}>{t.roles[role]}</span>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

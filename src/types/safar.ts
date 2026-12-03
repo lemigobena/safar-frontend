@@ -22,6 +22,14 @@ export type BookingChannel = 'Web' | 'Mobile' | 'USSD' | 'Walk-in';
 
 export type PaymentStatus = 'Paid' | 'Pending' | 'Refund Pending' | 'Refunded';
 
+export interface SeatLock {
+  id: string;
+  tripId: string;
+  seatNo: number;
+  lockedBy: string;
+  expiresAtMs: number;
+}
+
 export interface Station {
   id: string;
   name: string;

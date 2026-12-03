@@ -18,6 +18,7 @@ import type {
   NotificationItem,
   Reservation,
   Route,
+  SeatLock,
   Station,
   StationOperatorAccount,
   Trip,
@@ -46,6 +47,7 @@ interface SafarContextValue {
   vehicles: Vehicle[];
   trips: Trip[];
   reservations: Reservation[];
+  seatLocks: SeatLock[];
   tripRequests: TripRequest[];
   auditLogs: AuditLog[];
   notifications: NotificationItem[];
@@ -67,6 +69,8 @@ interface SafarContextValue {
     permitExpiry: string;
   }) => { ok: boolean; msg: string };
   announceTrip: (data: { routeId: string; stationId: string; driverId: string; vehicleId: string; plannedDeparture: string }) => { ok: boolean; msg: string };
+  acquireSeatLock: (tripId: string, seatNo: number, lockedBy: string) => { ok: boolean; msg: string; expiresAtMs?: number };
+  releaseSeatLock: (tripId: string, seatNo: number) => void;
   reserveSeatSelfService: (data: {
     tripId: string;
     seatNo: number;
@@ -74,7 +78,7 @@ interface SafarContextValue {
     passengerPhone: string;
     boardingPoint: string;
     channel: 'Web' | 'Mobile' | 'USSD';
-  }) => { ok: boolean; msg: string; bookingCode?: string };
+  }) => { ok: boolean; msg: string; bookingCode?: string; reservationId?: string };
   bookWalkInSeat: (data: {
     tripId: string;
     seatNo: number;
@@ -82,7 +86,7 @@ interface SafarContextValue {
     passengerPhone: string;
     boardingPoint: string;
   }) => { ok: boolean; msg: string; bookingCode?: string };
-  cancelReservation: (reservationId: string) => void;
+  cancelReservation: (reservationId: string) => { ok: boolean; msg: string };
   submitTripRequest: (data: {
     routeId: string;
     passengerName: string;
@@ -126,6 +130,7 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [vehicles, setVehicles] = useState<Vehicle[]>(SEED_VEHICLES);
   const [trips, setTrips] = useState<Trip[]>(SEED_TRIPS);
   const [reservations, setReservations] = useState<Reservation[]>(SEED_RESERVATIONS);
+  const [seatLocks, setSeatLocks] = useState<SeatLock[]>([]);
   const [tripRequests, setTripRequests] = useState<TripRequest[]>(SEED_TRIP_REQUESTS);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(SEED_AUDIT_LOGS);
   const [notifications, setNotifications] = useState<NotificationItem[]>(SEED_NOTIFICATIONS);
@@ -295,13 +300,35 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { ok: true, msg: `Trip ${id} published across Web, Mobile, and SMS/USSD.` };
   };
 
+  const acquireSeatLock: SafarContextValue['acquireSeatLock'] = (tripId, seatNo, lockedBy) => {
+    const nowMs = Date.now();
+    const active = seatLocks.filter((l) => l.expiresAtMs > nowMs && !(l.tripId === tripId && l.seatNo === seatNo && l.lockedBy === lockedBy));
+    const taken = reservations.some((r) => r.tripId === tripId && r.seatNo === seatNo && r.status === 'Confirmed');
+    const heldByOther = active.some((l) => l.tripId === tripId && l.seatNo === seatNo);
+    if (taken || heldByOther) {
+      setSeatLocks(active);
+      return { ok: false, msg: `Seat ${seatNo} is no longer available.` };
+    }
+    const expiresAtMs = nowMs + 10 * 60 * 1000;
+    setSeatLocks([...active, { id: `LCK-${nowMs}-${seatNo}`, tripId, seatNo, lockedBy, expiresAtMs }]);
+    return { ok: true, msg: `Seat ${seatNo} held for 10 minutes.`, expiresAtMs };
+  };
+
+  const releaseSeatLock: SafarContextValue['releaseSeatLock'] = (tripId, seatNo) => {
+    const nowMs = Date.now();
+    setSeatLocks((prev) => prev.filter((l) => !(l.tripId === tripId && l.seatNo === seatNo) && l.expiresAtMs > nowMs));
+  };
+
   const reserveSeatSelfService: SafarContextValue['reserveSeatSelfService'] = (data) => {
     const trip = trips.find((t) => t.id === data.tripId);
     if (!trip) return { ok: false, msg: 'Trip not found.' };
     const route = routes.find((r) => r.id === trip.routeId);
-    const taken = reservations.some(
-      (r) => r.tripId === data.tripId && r.seatNo === data.seatNo && r.status === 'Confirmed'
-    );
+    const nowMs = Date.now();
+    const taken =
+      reservations.some((r) => r.tripId === data.tripId && r.seatNo === data.seatNo && r.status === 'Confirmed') ||
+      seatLocks.some(
+        (l) => l.tripId === data.tripId && l.seatNo === data.seatNo && l.expiresAtMs > nowMs && l.lockedBy !== data.passengerName
+      );
     if (taken) {
       return { ok: false, msg: `Seat ${data.seatNo} is already reserved. Concurrent double-booking prevented.` };
     }
@@ -322,6 +349,7 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: 'Confirmed',
     };
     setReservations((prev) => [newRes, ...prev]);
+    setSeatLocks((prev) => prev.filter((l) => !(l.tripId === data.tripId && l.seatNo === data.seatNo) && l.expiresAtMs > nowMs));
     if (trip.status === 'Announced') {
       setTrips((prev) => prev.map((t) => (t.id === trip.id ? { ...t, status: 'Boarding' } : t)));
     }
@@ -342,7 +370,12 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       channel: data.channel === 'USSD' ? 'SMS' : 'App',
       language,
     });
-    return { ok: true, msg: `Seat ${data.seatNo} reserved & paid! Code: ${code}`, bookingCode: code };
+    return {
+      ok: true,
+      msg: `Seat ${data.seatNo} reserved! Code: ${code}`,
+      bookingCode: code,
+      reservationId: newRes.id,
+    };
   };
 
   const bookWalkInSeat: SafarContextValue['bookWalkInSeat'] = (data) => {
@@ -383,22 +416,33 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { ok: true, msg: `Walk-in seat ${data.seatNo} booked. Code: ${code}`, bookingCode: code };
   };
 
-  const cancelReservation = (reservationId: string) => {
+  const cancelReservation: SafarContextValue['cancelReservation'] = (reservationId) => {
     const target = reservations.find((r) => r.id === reservationId);
-    if (!target || target.status === 'Cancelled') return;
+    if (!target || target.status === 'Cancelled') {
+      return { ok: false, msg: 'Reservation not found or already cancelled.' };
+    }
+    const trip = trips.find((t) => t.id === target.tripId);
+    if (role === 'PASSENGER' && trip && (trip.status === 'Departed' || trip.status === 'Arrived')) {
+      return { ok: false, msg: `Cancellation blocked: Trip ${trip.id} has already ${trip.status.toLowerCase()}.` };
+    }
+    const nextPayStatus = target.paymentStatus === 'Paid' ? 'Refunded' : 'Pending';
     setReservations((prev) =>
-      prev.map((r) => (r.id === reservationId ? { ...r, status: 'Cancelled', paymentStatus: 'Refunded' } : r))
+      prev.map((r) => (r.id === reservationId ? { ...r, status: 'Cancelled', paymentStatus: nextPayStatus } : r))
     );
     appendAudit({
       entityType: 'Payment',
       entityId: reservationId,
-      action: 'Reservation Cancelled & Refunded',
-      oldValue: 'Confirmed / Paid',
-      newValue: `Cancelled / Refunded (${target.amount} ETB)`,
+      action: target.paymentStatus === 'Paid' ? 'Reservation Cancelled & Refunded' : 'Reservation Cancelled',
+      oldValue: `Confirmed / ${target.paymentStatus}`,
+      newValue: `Cancelled / ${nextPayStatus} (${target.amount} ETB)`,
       actorName: target.passengerName,
       actorRole: role,
       channel: 'Web',
     });
+    return {
+      ok: true,
+      msg: target.paymentStatus === 'Paid' ? `Cancelled. ${target.amount} ETB refunded.` : 'Reservation cancelled.',
+    };
   };
 
   const submitTripRequest: SafarContextValue['submitTripRequest'] = (data) => {
@@ -551,6 +595,7 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         vehicles,
         trips,
         reservations,
+        seatLocks,
         tripRequests,
         auditLogs,
         notifications,
@@ -558,6 +603,8 @@ export const SafarProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleOperatorStatus,
         registerDriverAndVehicle,
         announceTrip,
+        acquireSeatLock,
+        releaseSeatLock,
         reserveSeatSelfService,
         bookWalkInSeat,
         cancelReservation,
